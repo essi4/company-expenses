@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import PwaRegister from "./pwa-register";
+import BottomNav from "../components/BottomNav";
 
 const geistSans = localFont({ src: "./fonts/GeistVF.woff", variable: "--font-geist-sans", weight: "100 900" });
 const geistMono = localFont({ src: "./fonts/GeistMonoVF.woff", variable: "--font-geist-mono", weight: "100 900" });
@@ -33,7 +34,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="fa" dir="rtl">
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
-        {children}
+        <div className="pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+          {children}
+        </div>
+        <BottomNav />
         <PwaRegister />
       </body>
     </html>
