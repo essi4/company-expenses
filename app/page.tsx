@@ -77,14 +77,14 @@ export default function DashboardPage() {
           <p className="text-sm font-bold text-slate-300">داشبورد مالی و عملیاتی</p>
           <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="text-3xl font-black">{company?.name || "شرکت"}</h1>
+              <h1 className="text-3xl font-black text-white">{company?.name || "شرکت"}</h1>
               <p className="mt-1 text-sm text-slate-300">گزارش‌ها بر اساس ماه دسته‌بندی شده‌اند.</p>
             </div>
             <button
               onClick={() => window.location.reload()}
               className="rounded-xl bg-white/10 px-4 py-2 text-sm font-bold ring-1 ring-white/15"
             >
-              ↻ بروزرسانی
+              بروزرسانی
             </button>
           </div>
         </header>
