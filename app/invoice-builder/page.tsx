@@ -119,8 +119,9 @@ export default function InvoiceBuilderPage() {
           if (userId) {
             setOfflineUserId(userId);
             const localRecord = await loadOfflineDraft<Draft>(userId, "invoice-builder");
-            if (localRecord && localRecord.documentId === documentId && localRecord.status !== "synced") {
+            if (localRecord && localRecord.status !== "synced") {
               const localDraft = localRecord.data;
+              setSavedDocumentId(localRecord.documentId);
               setCompany(localDraft.company);
               setTitle(localDraft.title);
               setInvoiceNo(localDraft.invoiceNo);
@@ -139,7 +140,9 @@ export default function InvoiceBuilderPage() {
               setOfflineStatus(localRecord.status);
               setHasLocalDraft(true);
               setIsEditing(true);
-              setMessage("تغییرات ذخیره‌نشده این فاکتور از حافظه گوشی بازیابی شد.");
+              setMessage(localRecord.documentId === documentId
+                ? "تغییرات ذخیره‌نشده این فاکتور از حافظه گوشی بازیابی شد."
+                : "یک پیش‌نویس محلی ارسال‌نشده بازیابی شد؛ ابتدا آن را همگام کنید، سپس سند دیگر را باز کنید.");
               return;
             }
           }
