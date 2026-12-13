@@ -125,7 +125,7 @@ export default function InvoiceBuilderPage() {
               setTitle(localDraft.title);
               setInvoiceNo(localDraft.invoiceNo);
               setIssueDate(localDraft.issueDate);
-              const localDate = digits(localDraft.issueDate ?? "۱۴۰۵/۰۷/۱۰").match(/(13\\d{2}|14\\d{2})[/-](\\d{1,2})/);
+              const localDate = digits(localDraft.issueDate ?? "۱۴۰۵/۰۷/۱۰").match(/(13\d{2}|14\d{2})[/-](\d{1,2})/);
               setReportYear(String(localDraft.reportYear ?? localDate?.[1] ?? "1405"));
               setReportMonth(String(localDraft.reportMonth ?? localDate?.[2] ?? "7"));
               setReceived(localDraft.received);
