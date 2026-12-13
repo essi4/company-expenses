@@ -3,7 +3,6 @@
   "appName": "مدیریت مالی شرکت",
   "webDir": "www",
   "server": {
-    "url": "https://company-expenses-86fgubye2-essi5.vercel.app",
     "cleartext": false,
     "allowNavigation": [
       "company-expenses-86fgubye2-essi5.vercel.app",
