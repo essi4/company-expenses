@@ -1,6 +1,13 @@
 name: Android APK (Preview)
 
 on:
+  push:
+    branches:
+      - feature/android-apk-shell
+    paths:
+      - '.github/workflows/android-apk.yml'
+      - 'capacitor.config.json'
+      - 'www/**'
   workflow_dispatch:
 
 permissions:
@@ -38,7 +45,7 @@ jobs:
         run: npm ci
 
       - name: Install Capacitor toolchain
-        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/splash-screen@7
 
       - name: Generate Android project
         run: npx cap add android
