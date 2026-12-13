@@ -112,6 +112,9 @@ export default function InvoiceBuilderPage() {
       setSavedDocumentId(documentId);
       (async () => {
         try {
+          const supabase = createClient();
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.user?.id) setOfflineUserId(session.user.id);
           const response = await fetch(`/api/documents?id=${encodeURIComponent(documentId)}`, { cache: "no-store" });
           const result = await response.json();
           if (!response.ok || !result.success) throw new Error(result.message || "دریافت فاکتور ناموفق بود");
