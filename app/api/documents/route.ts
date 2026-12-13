@@ -82,6 +82,7 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const {
+      id: requestedId,
       type,
       document_number,
       issued_at,
@@ -111,13 +112,34 @@ export async function POST(request: Request) {
         ? payload_json
         : JSON.stringify(payload_json);
 
-    const id = crypto.randomUUID();
+    const id = requestedId === undefined || requestedId === null || requestedId === ""
+      ? crypto.randomUUID()
+      : String(requestedId);
+    if (requestedId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return NextResponse.json(
+        { success: false, message: "شناسه درخواست نامعتبر است." },
+        { status: 400 }
+      );
+    }
     const now = new Date().toISOString();
+    const db = getDb();
 
-    await getDb()
+    await db
       .prepare(
         `INSERT INTO documents (id, company_id, type, document_number, issued_at, month_key, status, title, total_amount, total_days, payload_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           type = excluded.type,
+           document_number = excluded.document_number,
+           issued_at = excluded.issued_at,
+           month_key = excluded.month_key,
+           status = excluded.status,
+           title = excluded.title,
+           total_amount = excluded.total_amount,
+           total_days = excluded.total_days,
+           payload_json = excluded.payload_json,
+           updated_at = excluded.updated_at
+         WHERE documents.company_id = excluded.company_id`
       )
       .bind(
         id,
@@ -136,8 +158,20 @@ export async function POST(request: Request) {
       )
       .run();
 
+    const saved = await db
+      .prepare("SELECT id FROM documents WHERE id = ? AND company_id = ? LIMIT 1")
+      .bind(id, context.companyId)
+      .first<{ id: string }>();
+
+    if (!saved) {
+      return NextResponse.json(
+        { success: false, message: "شناسه سند قبلاً برای شرکت دیگری ثبت شده است." },
+        { status: 409 }
+      );
+    }
+
     return NextResponse.json(
-      { success: true, data: { id } },
+      { success: true, data: { id: saved.id } },
       { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (error) {
