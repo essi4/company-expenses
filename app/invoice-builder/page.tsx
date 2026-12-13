@@ -115,7 +115,34 @@ export default function InvoiceBuilderPage() {
         try {
           const supabase = createClient();
           const { data: { session } } = await supabase.auth.getSession();
-          if (session?.user?.id) setOfflineUserId(session.user.id);
+          const userId = session?.user?.id;
+          if (userId) {
+            setOfflineUserId(userId);
+            const localRecord = await loadOfflineDraft<Draft>(userId, "invoice-builder");
+            if (localRecord && localRecord.documentId === documentId && localRecord.status !== "synced") {
+              const localDraft = localRecord.data;
+              setCompany(localDraft.company);
+              setTitle(localDraft.title);
+              setInvoiceNo(localDraft.invoiceNo);
+              setIssueDate(localDraft.issueDate);
+              const localDate = digits(localDraft.issueDate ?? "۱۴۰۵/۰۷/۱۰").match(/(13\\d{2}|14\\d{2})[/-](\\d{1,2})/);
+              setReportYear(String(localDraft.reportYear ?? localDate?.[1] ?? "1405"));
+              setReportMonth(String(localDraft.reportMonth ?? localDate?.[2] ?? "7"));
+              setReceived(localDraft.received);
+              setStatus(localDraft.status);
+              setBuyer(localDraft.buyer);
+              setNote(localDraft.note ?? "");
+              setRows(localDraft.rows);
+              setSignature(localDraft.signature ?? defaultDraft.signature);
+              setSavedSnapshot({ ...localDraft, note: localDraft.note ?? "", signature: localDraft.signature ?? defaultDraft.signature });
+              setPendingRequestId(localRecord.requestId ?? null);
+              setOfflineStatus(localRecord.status);
+              setHasLocalDraft(true);
+              setIsEditing(true);
+              setMessage("تغییرات ذخیره‌نشده این فاکتور از حافظه گوشی بازیابی شد.");
+              return;
+            }
+          }
           const response = await fetch(`/api/documents?id=${encodeURIComponent(documentId)}`, { cache: "no-store" });
           const result = await response.json();
           if (!response.ok || !result.success) throw new Error(result.message || "دریافت فاکتور ناموفق بود");
