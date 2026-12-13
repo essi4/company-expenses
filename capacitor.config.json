@@ -1,0 +1,25 @@
+{
+  "appId": "com.companyexpenses.mobile",
+  "appName": "مدیریت مالی شرکت",
+  "webDir": "www",
+  "server": {
+    "url": "https://company-expenses-86fgubye2-essi5.vercel.app",
+    "cleartext": false,
+    "allowNavigation": [
+      "company-expenses-86fgubye2-essi5.vercel.app",
+      "company-expenses-opal.vercel.app"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "launchAutoHide": true,
+      "backgroundColor": "#f8fafc",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    }
+  }
+}
