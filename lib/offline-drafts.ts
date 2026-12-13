@@ -88,3 +88,19 @@ export async function loadOfflineDraft<T>(
     database.close();
   }
 }
+
+export async function deleteOfflineDraft(userId: string, draftType: string): Promise<void> {
+  const database = await openDatabase();
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readwrite");
+      transaction.objectStore(STORE_NAME).delete(recordKey(userId, draftType));
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error("پاک کردن پیش‌نویس ناموفق بود."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("پاک کردن پیش‌نویس لغو شد."));
+    });
+  } finally {
+    database.close();
+  }
+}
