@@ -350,7 +350,7 @@ export default function InvoiceBuilderPage() {
     } catch (error) {
       setHasLocalDraft(true);
       setOfflineStatus("pending-sync");
-      setMessage("فاکتور روی گوشی ذخیره شد، اما ارسال به سرور انجام نشد. فعلاً پیش‌نویس را نگه دارید؛ همگام‌سازی امن در مرحله بعد اضافه می‌شود.");
+      setMessage("فاکتور روی گوشی ذخیره شد، اما ارسال به سرور انجام نشد. پس از اتصال اینترنت، دکمه «همگام‌سازی پیش‌نویس» را بزنید.");
     }
   };
 
