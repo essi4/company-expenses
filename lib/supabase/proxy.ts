@@ -2,17 +2,31 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config";
 
+const AUTH_TIMEOUT_MS = 8_000;
+
+function fetchWithAuthTimeout(input: RequestInfo | URL, init?: RequestInit) {
+  const requestSignal =
+    init?.signal ?? (input instanceof Request ? input.signal : undefined);
+  const timeoutSignal = AbortSignal.timeout(AUTH_TIMEOUT_MS);
+  const signal = requestSignal
+    ? AbortSignal.any([requestSignal, timeoutSignal])
+    : timeoutSignal;
+
+  return fetch(input, { ...init, signal });
+}
+
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const isPublic =
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/auth/") ||
+    pathname.startsWith("/_next/") ||
+    pathname === "/favicon.ico";
+
+  // Public pages and auth callbacks must not wait for a Supabase network call.
+  if (isPublic) return NextResponse.next();
+
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-    const pathname = request.nextUrl.pathname;
-    const isPublic =
-      pathname.startsWith("/login") ||
-      pathname.startsWith("/auth/") ||
-      pathname.startsWith("/_next/") ||
-      pathname === "/favicon.ico";
-
-    if (isPublic) return NextResponse.next();
-
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.searchParams.set("next", pathname);
@@ -22,6 +36,7 @@ export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    global: { fetch: fetchWithAuthTimeout },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (...args: any[]) => {
@@ -37,25 +52,29 @@ export async function updateSession(request: NextRequest) {
     } as any,
   });
 
-  const { data } = await supabase.auth.getClaims();
-  const pathname = request.nextUrl.pathname;
-  const isPublic =
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/auth/") ||
-    pathname.startsWith("/_next/") ||
-    pathname === "/favicon.ico";
+  let claims: any = null;
+  try {
+    const { data, error } = await supabase.auth.getClaims();
+    if (!error) claims = data?.claims ?? null;
+  } catch {
+    // Fail closed, but do not let an unavailable Auth endpoint stall the
+    // request until Vercel's function timeout.
+    return new NextResponse(
+      "Authentication service is temporarily unavailable. Please try again.",
+      {
+        status: 503,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": "5",
+        },
+      }
+    );
+  }
 
-  if (!data?.claims && !isPublic) {
+  if (!claims) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
-  }
-
-  if (data?.claims && pathname === "/login") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/";
-    url.search = "";
     return NextResponse.redirect(url);
   }
 
