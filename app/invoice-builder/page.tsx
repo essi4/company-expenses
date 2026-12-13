@@ -6,6 +6,8 @@ import { toPng } from "html-to-image";
 import jsPDF from "jspdf";
 import { calculateInvoiceTotals, type InvoiceEntry, type InvoiceStatus } from "../../lib/invoice";
 import { generateDocumentNumber, nextTemporarySequence } from "../../lib/document-number";
+import { createClient } from "../../lib/supabase/client";
+import { deleteOfflineDraft, loadOfflineDraft, saveOfflineDraft } from "../../lib/offline-drafts";
 
 type Row = {
   id: number;
@@ -91,6 +93,8 @@ export default function InvoiceBuilderPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<Draft>(defaultDraft);
   const [hasLocalDraft, setHasLocalDraft] = useState(false);
+  const [offlineUserId, setOfflineUserId] = useState<string | null>(null);
+  const [offlineStatus, setOfflineStatus] = useState<"local-draft" | "pending-sync" | "synced" | null>(null);
   const [message, setMessage] = useState("");
   const [exporting, setExporting] = useState(false);
   const invoiceRef = useRef<HTMLElement>(null);
@@ -139,30 +143,46 @@ export default function InvoiceBuilderPage() {
       })();
       return;
     }
-    try {
-      const raw = window.localStorage.getItem(DRAFT_KEY);
-      if (!raw) return;
-      const draft = JSON.parse(raw) as Draft;
-      if (!draft || !Array.isArray(draft.rows)) return;
-      setCompany(draft.company);
-      setTitle(draft.title);
-      setInvoiceNo(draft.invoiceNo);
-      setIssueDate(draft.issueDate);
-      const legacyDate = digits(draft.issueDate ?? "۱۴۰۵/۰۷/۱۰").match(/(13\d{2}|14\d{2})[/-](\d{1,2})/);
-      setReportYear(String(draft.reportYear ?? legacyDate?.[1] ?? "1405"));
-      setReportMonth(String(draft.reportMonth ?? legacyDate?.[2] ?? "7"));
-      setReceived(draft.received);
-      setStatus(draft.status);
-      setBuyer(draft.buyer);
-      setNote(draft.note ?? "");
-      setRows(draft.rows);
-      setSignature(draft.signature ?? defaultDraft.signature);
-      setSavedSnapshot({ ...draft, note: draft.note ?? "", signature: draft.signature ?? defaultDraft.signature });
-      setHasLocalDraft(true);
-      setMessage("پیش‌نویس ذخیره‌شده محلی بازیابی شد.");
-    } catch {
-      window.localStorage.removeItem(DRAFT_KEY);
-    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const { data: { session } } = await supabase.auth.getSession();
+        if (cancelled) return;
+        const userId = session?.user?.id;
+        if (!userId) {
+          setMessage("برای بازیابی پیش‌نویس آفلاین ابتدا وارد حساب شوید.");
+          return;
+        }
+        setOfflineUserId(userId);
+        const record = await loadOfflineDraft<Draft>(userId, "invoice-builder");
+        if (cancelled || !record || !record.data || !Array.isArray(record.data.rows)) return;
+        const draft = record.data;
+        setCompany(draft.company);
+        setTitle(draft.title);
+        setInvoiceNo(draft.invoiceNo);
+        setIssueDate(draft.issueDate);
+        const legacyDate = digits(draft.issueDate ?? "۱۴۰۵/۰۷/۱۰").match(/(13\d{2}|14\d{2})[/-](\d{1,2})/);
+        setReportYear(String(draft.reportYear ?? legacyDate?.[1] ?? "1405"));
+        setReportMonth(String(draft.reportMonth ?? legacyDate?.[2] ?? "7"));
+        setReceived(draft.received);
+        setStatus(draft.status);
+        setBuyer(draft.buyer);
+        setNote(draft.note ?? "");
+        setRows(draft.rows);
+        setSignature(draft.signature ?? defaultDraft.signature);
+        setSavedSnapshot({ ...draft, note: draft.note ?? "", signature: draft.signature ?? defaultDraft.signature });
+        setSavedDocumentId(record.documentId);
+        setOfflineStatus(record.status);
+        setHasLocalDraft(true);
+        setMessage(record.status === "pending-sync"
+          ? "پیش‌نویس روی گوشی ذخیره شده و هنوز به سرور ارسال نشده است."
+          : "پیش‌نویس ذخیره‌شده روی گوشی بازیابی شد.");
+      } catch {
+        if (!cancelled) setMessage("بازیابی پیش‌نویس آفلاین ناموفق بود؛ اطلاعات قبلی حذف نشده است.");
+      }
+    })();
+    return () => { cancelled = true; };
   }, [documentId]);
 
   const snapshot = (): Draft => ({
@@ -179,6 +199,25 @@ export default function InvoiceBuilderPage() {
     rows,
     signature,
   });
+
+  useEffect(() => {
+    if (!offlineUserId || !isEditing) return;
+    const timeout = window.setTimeout(() => {
+      void saveOfflineDraft(
+        offlineUserId,
+        "invoice-builder",
+        snapshot(),
+        offlineStatus === "pending-sync" ? "pending-sync" : "local-draft",
+        savedDocumentId,
+      ).then(() => {
+        setHasLocalDraft(true);
+        if (offlineStatus !== "pending-sync") setOfflineStatus("local-draft");
+      }).catch(() => {
+        setMessage("ذخیره خودکار روی گوشی انجام نشد؛ فعلاً صفحه را نبندید.");
+      });
+    }, 700);
+    return () => window.clearTimeout(timeout);
+  }, [offlineUserId, isEditing, company, title, invoiceNo, issueDate, reportYear, reportMonth, received, status, buyer, note, rows, signature, savedDocumentId, offlineStatus]);
 
   const startEditing = () => {
     setSavedSnapshot(snapshot());
@@ -217,6 +256,20 @@ export default function InvoiceBuilderPage() {
       return;
     }
 
+    if (!offlineUserId) {
+      setMessage("نشست کاربری برای ذخیره امن پیش‌نویس پیدا نشد. دوباره وارد حساب شوید.");
+      return;
+    }
+
+    try {
+      await saveOfflineDraft(offlineUserId, "invoice-builder", draft, "pending-sync", savedDocumentId);
+      setHasLocalDraft(true);
+      setOfflineStatus("pending-sync");
+    } catch {
+      setMessage("ذخیره روی گوشی ناموفق بود؛ برای جلوگیری از گم‌شدن اطلاعات، ارسال به سرور انجام نشد.");
+      return;
+    }
+
     try {
       const response = await fetch(savedDocumentId ? `/api/documents?id=${encodeURIComponent(savedDocumentId)}` : "/api/documents", {
         method: savedDocumentId ? "PUT" : "POST",
@@ -235,15 +288,18 @@ export default function InvoiceBuilderPage() {
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || "ذخیره فاکتور ناموفق بود");
-      if (!savedDocumentId && result.data?.id) setSavedDocumentId(result.data.id);
-
-      window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      const confirmedId = result.data?.id || savedDocumentId;
+      if (confirmedId) setSavedDocumentId(confirmedId);
+      await saveOfflineDraft(offlineUserId, "invoice-builder", draft, "synced", confirmedId);
+      setOfflineStatus("synced");
       setSavedSnapshot(draft);
       setHasLocalDraft(true);
       setIsEditing(false);
-      setMessage("فاکتور در D1 ذخیره شد.");
+      setMessage("فاکتور در D1 ذخیره شد و نسخه محلی هم نگهداری شد.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "ذخیره فاکتور ناموفق بود");
+      setHasLocalDraft(true);
+      setOfflineStatus("pending-sync");
+      setMessage("فاکتور روی گوشی ذخیره شد، اما ارسال به سرور انجام نشد. فعلاً پیش‌نویس را نگه دارید؛ همگام‌سازی امن در مرحله بعد اضافه می‌شود.");
     }
   };
 
@@ -252,10 +308,20 @@ export default function InvoiceBuilderPage() {
 
   const clearSignature = () => updateSignature({ image: "", signedAt: "" });
 
-  const clearLocalDraft = () => {
-    window.localStorage.removeItem(DRAFT_KEY);
-    setHasLocalDraft(false);
-    setMessage("پیش‌نویس محلی پاک شد؛ اطلاعات فعلی صفحه حفظ شده است.");
+  const clearLocalDraft = async () => {
+    if (!offlineUserId) {
+      setMessage("حساب کاربری برای پاک کردن پیش‌نویس محلی مشخص نیست.");
+      return;
+    }
+    try {
+      await deleteOfflineDraft(offlineUserId, "invoice-builder");
+      window.localStorage.removeItem(DRAFT_KEY);
+      setHasLocalDraft(false);
+      setOfflineStatus(null);
+      setMessage("پیش‌نویس محلی پاک شد؛ اطلاعات فعلی صفحه حفظ شده است.");
+    } catch {
+      setMessage("پاک کردن پیش‌نویس محلی ناموفق بود.");
+    }
   };
 
   const invoiceEntries = useMemo<InvoiceEntry[]>(
