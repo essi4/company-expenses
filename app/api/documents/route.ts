@@ -127,7 +127,7 @@ export async function POST(request: Request) {
     await db
       .prepare(
         `INSERT OR IGNORE INTO documents (id, company_id, type, document_number, issued_at, month_key, status, title, total_amount, total_days, payload_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
