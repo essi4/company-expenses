@@ -121,10 +121,9 @@ export default function InvoiceBuilderPage() {
           const userId = session?.user?.id;
           if (userId) {
             setOfflineUserId(userId);
-            const localRecord = await loadOfflineDraft<Draft>(userId, invoiceDraftKey(documentId))
-              ?? (await loadOfflineDraft<Draft>(userId, "invoice-builder"))?.documentId === documentId
-                ? await loadOfflineDraft<Draft>(userId, "invoice-builder")
-                : null;
+            const currentRecord = await loadOfflineDraft<Draft>(userId, invoiceDraftKey(documentId));
+            const legacyRecord = currentRecord ? null : await loadOfflineDraft<Draft>(userId, "invoice-builder");
+            const localRecord = currentRecord ?? (legacyRecord?.documentId === documentId ? legacyRecord : null);
             if (localRecord && localRecord.status !== "synced") {
               const localDraft = localRecord.data;
               setSavedDocumentId(localRecord.documentId);
@@ -195,10 +194,9 @@ export default function InvoiceBuilderPage() {
           return;
         }
         setOfflineUserId(userId);
-        const record = await loadOfflineDraft<Draft>(userId, invoiceDraftKey(null))
-          ?? ((await loadOfflineDraft<Draft>(userId, "invoice-builder"))?.documentId == null
-            ? await loadOfflineDraft<Draft>(userId, "invoice-builder")
-            : null);
+        const currentRecord = await loadOfflineDraft<Draft>(userId, invoiceDraftKey(null));
+        const legacyRecord = currentRecord ? null : await loadOfflineDraft<Draft>(userId, "invoice-builder");
+        const record = currentRecord ?? (legacyRecord?.documentId == null ? legacyRecord : null);
         if (cancelled || !record || !record.data || !Array.isArray(record.data.rows)) return;
         const draft = record.data;
         setCompany(draft.company);
