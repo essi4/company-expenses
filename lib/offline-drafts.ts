@@ -6,6 +6,7 @@ export type OfflineDraftRecord<T> = {
   draftType: string;
   data: T;
   documentId: string | null;
+  requestId: string | null;
   status: OfflineDraftStatus;
   updatedAt: number;
 };
@@ -45,6 +46,7 @@ export async function saveOfflineDraft<T>(
   data: T,
   status: OfflineDraftStatus,
   documentId: string | null = null,
+  requestId: string | null = null,
 ): Promise<void> {
   const database = await openDatabase();
 
@@ -57,6 +59,7 @@ export async function saveOfflineDraft<T>(
         draftType,
         data,
         documentId,
+        requestId,
         status,
         updatedAt: Date.now(),
       } satisfies OfflineDraftRecord<T>);
