@@ -35,6 +35,9 @@ type Draft = {
 
 const DRAFT_KEY = "company-expenses:invoice-builder:draft:v1";
 
+const invoiceDraftKey = (documentId: string | null) =>
+  documentId ? `invoice-builder:${documentId}` : "invoice-builder:new";
+
 const money = (value: number) => new Intl.NumberFormat("fa-IR").format(Math.round(value || 0));
 
 const digits = (value: string) =>
@@ -118,7 +121,10 @@ export default function InvoiceBuilderPage() {
           const userId = session?.user?.id;
           if (userId) {
             setOfflineUserId(userId);
-            const localRecord = await loadOfflineDraft<Draft>(userId, "invoice-builder");
+            const localRecord = await loadOfflineDraft<Draft>(userId, invoiceDraftKey(documentId))
+              ?? (await loadOfflineDraft<Draft>(userId, "invoice-builder"))?.documentId === documentId
+                ? await loadOfflineDraft<Draft>(userId, "invoice-builder")
+                : null;
             if (localRecord && localRecord.status !== "synced") {
               const localDraft = localRecord.data;
               setSavedDocumentId(localRecord.documentId);
@@ -189,7 +195,10 @@ export default function InvoiceBuilderPage() {
           return;
         }
         setOfflineUserId(userId);
-        const record = await loadOfflineDraft<Draft>(userId, "invoice-builder");
+        const record = await loadOfflineDraft<Draft>(userId, invoiceDraftKey(null))
+          ?? ((await loadOfflineDraft<Draft>(userId, "invoice-builder"))?.documentId == null
+            ? await loadOfflineDraft<Draft>(userId, "invoice-builder")
+            : null);
         if (cancelled || !record || !record.data || !Array.isArray(record.data.rows)) return;
         const draft = record.data;
         setCompany(draft.company);
@@ -240,7 +249,7 @@ export default function InvoiceBuilderPage() {
     const timeout = window.setTimeout(() => {
       void saveOfflineDraft(
         offlineUserId,
-        "invoice-builder",
+        invoiceDraftKey(savedDocumentId),
         snapshot(),
         offlineStatus === "pending-sync" ? "pending-sync" : "local-draft",
         savedDocumentId,
@@ -301,7 +310,7 @@ export default function InvoiceBuilderPage() {
     const requestId = savedDocumentId ? null : pendingRequestId ?? crypto.randomUUID();
 
     try {
-      await saveOfflineDraft(offlineUserId, "invoice-builder", draft, "pending-sync", savedDocumentId, requestId);
+      await saveOfflineDraft(offlineUserId, invoiceDraftKey(savedDocumentId), draft, "pending-sync", savedDocumentId, requestId);
       setHasLocalDraft(true);
       setOfflineStatus("pending-sync");
       setPendingRequestId(requestId);
@@ -344,7 +353,8 @@ export default function InvoiceBuilderPage() {
       }
       setSavedDocumentId(confirmedId);
       setPendingRequestId(null);
-      await saveOfflineDraft(offlineUserId, "invoice-builder", draft, "synced", confirmedId, null);
+      await saveOfflineDraft(offlineUserId, invoiceDraftKey(confirmedId), draft, "synced", confirmedId, null);
+      if (!savedDocumentId) await deleteOfflineDraft(offlineUserId, invoiceDraftKey(null));
       setOfflineStatus("synced");
       setSavedSnapshot(draft);
       setHasLocalDraft(true);
@@ -368,6 +378,7 @@ export default function InvoiceBuilderPage() {
       return;
     }
     try {
+      await deleteOfflineDraft(offlineUserId, invoiceDraftKey(savedDocumentId));
       await deleteOfflineDraft(offlineUserId, "invoice-builder");
       window.localStorage.removeItem(DRAFT_KEY);
       setHasLocalDraft(false);
