@@ -4,15 +4,29 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config";
 
 const AUTH_TIMEOUT_MS = 8_000;
 
-function fetchWithAuthTimeout(input: RequestInfo | URL, init?: RequestInit) {
+async function fetchWithAuthTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
   const requestSignal =
     init?.signal ?? (input instanceof Request ? input.signal : undefined);
-  const timeoutSignal = AbortSignal.timeout(AUTH_TIMEOUT_MS);
-  const signal = requestSignal
-    ? AbortSignal.any([requestSignal, timeoutSignal])
-    : timeoutSignal;
+  const controller = new AbortController();
+  const abortFromRequest = () => controller.abort();
 
-  return fetch(input, { ...init, signal });
+  if (requestSignal?.aborted) {
+    controller.abort();
+  } else {
+    requestSignal?.addEventListener("abort", abortFromRequest, { once: true });
+  }
+
+  const timeout = setTimeout(() => controller.abort(), AUTH_TIMEOUT_MS);
+
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+    requestSignal?.removeEventListener("abort", abortFromRequest);
+  }
 }
 
 export async function updateSession(request: NextRequest) {
