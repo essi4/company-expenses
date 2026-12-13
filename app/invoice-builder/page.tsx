@@ -95,6 +95,7 @@ export default function InvoiceBuilderPage() {
   const [hasLocalDraft, setHasLocalDraft] = useState(false);
   const [offlineUserId, setOfflineUserId] = useState<string | null>(null);
   const [offlineStatus, setOfflineStatus] = useState<"local-draft" | "pending-sync" | "synced" | null>(null);
+  const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [exporting, setExporting] = useState(false);
   const invoiceRef = useRef<HTMLElement>(null);
@@ -176,6 +177,7 @@ export default function InvoiceBuilderPage() {
         setSignature(draft.signature ?? defaultDraft.signature);
         setSavedSnapshot({ ...draft, note: draft.note ?? "", signature: draft.signature ?? defaultDraft.signature });
         setSavedDocumentId(record.documentId);
+        setPendingRequestId(record.requestId ?? null);
         setOfflineStatus(record.status);
         setHasLocalDraft(true);
         setMessage(record.status === "pending-sync"
@@ -212,6 +214,7 @@ export default function InvoiceBuilderPage() {
         snapshot(),
         offlineStatus === "pending-sync" ? "pending-sync" : "local-draft",
         savedDocumentId,
+        pendingRequestId,
       ).then(() => {
         setHasLocalDraft(true);
         if (offlineStatus !== "pending-sync") setOfflineStatus("local-draft");
@@ -220,7 +223,7 @@ export default function InvoiceBuilderPage() {
       });
     }, 700);
     return () => window.clearTimeout(timeout);
-  }, [offlineUserId, isEditing, company, title, invoiceNo, issueDate, reportYear, reportMonth, received, status, buyer, note, rows, signature, savedDocumentId, offlineStatus]);
+  }, [offlineUserId, isEditing, company, title, invoiceNo, issueDate, reportYear, reportMonth, received, status, buyer, note, rows, signature, savedDocumentId, offlineStatus, pendingRequestId]);
 
   const startEditing = () => {
     setSavedSnapshot(snapshot());
@@ -264,36 +267,54 @@ export default function InvoiceBuilderPage() {
       return;
     }
 
+    const isRetryingCreate = !savedDocumentId && Boolean(pendingRequestId);
+    const requestId = savedDocumentId ? null : pendingRequestId ?? crypto.randomUUID();
+
     try {
-      await saveOfflineDraft(offlineUserId, "invoice-builder", draft, "pending-sync", savedDocumentId);
+      await saveOfflineDraft(offlineUserId, "invoice-builder", draft, "pending-sync", savedDocumentId, requestId);
       setHasLocalDraft(true);
       setOfflineStatus("pending-sync");
+      setPendingRequestId(requestId);
     } catch {
       setMessage("ذخیره روی گوشی ناموفق بود؛ برای جلوگیری از گم‌شدن اطلاعات، ارسال به سرور انجام نشد.");
       return;
     }
 
     try {
+      const payload = {
+        type: "invoice",
+        document_number: invoiceNo,
+        issued_at: issueDate,
+        month_key: monthKey,
+        status,
+        title,
+        total_amount: total,
+        total_days: 0,
+        payload_json: draft,
+      };
       const response = await fetch(savedDocumentId ? `/api/documents?id=${encodeURIComponent(savedDocumentId)}` : "/api/documents", {
         method: savedDocumentId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "invoice",
-          document_number: invoiceNo,
-          issued_at: issueDate,
-          month_key: monthKey,
-          status,
-          title,
-          total_amount: total,
-          total_days: 0,
-          payload_json: draft,
-        }),
+        body: JSON.stringify(savedDocumentId ? payload : { ...payload, id: requestId }),
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || "ذخیره فاکتور ناموفق بود");
-      const confirmedId = result.data?.id || savedDocumentId;
-      if (confirmedId) setSavedDocumentId(confirmedId);
-      await saveOfflineDraft(offlineUserId, "invoice-builder", draft, "synced", confirmedId);
+      const confirmedId = result.data?.id || savedDocumentId || requestId;
+      if (!confirmedId) throw new Error("شناسه فاکتور برای همگام‌سازی پیدا نشد.");
+      if (isRetryingCreate) {
+        const updateResponse = await fetch(`/api/documents?id=${encodeURIComponent(confirmedId)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const updateResult = await updateResponse.json();
+        if (!updateResponse.ok || !updateResult.success || updateResult.data?.changes === 0) {
+          throw new Error(updateResult.message || "به‌روزرسانی فاکتور پس از ارسال مجدد ناموفق بود.");
+        }
+      }
+      setSavedDocumentId(confirmedId);
+      setPendingRequestId(null);
+      await saveOfflineDraft(offlineUserId, "invoice-builder", draft, "synced", confirmedId, null);
       setOfflineStatus("synced");
       setSavedSnapshot(draft);
       setHasLocalDraft(true);
@@ -321,6 +342,7 @@ export default function InvoiceBuilderPage() {
       window.localStorage.removeItem(DRAFT_KEY);
       setHasLocalDraft(false);
       setOfflineStatus(null);
+      setPendingRequestId(null);
       setMessage("پیش‌نویس محلی پاک شد؛ اطلاعات فعلی صفحه حفظ شده است.");
     } catch {
       setMessage("پاک کردن پیش‌نویس محلی ناموفق بود.");
@@ -433,9 +455,16 @@ export default function InvoiceBuilderPage() {
               ← داشبورد
             </button>
             {!isEditing ? (
-              <button onClick={startEditing} className="rounded-xl bg-[#102a43] px-4 py-2 font-bold text-white shadow-sm hover:bg-[#0b2033]">
-                ✏️ ویرایش فاکتور
-              </button>
+              <>
+                {offlineStatus === "pending-sync" && (
+                  <button onClick={saveDraft} className="rounded-xl bg-amber-600 px-4 py-2 font-bold text-white shadow-sm hover:bg-amber-700">
+                    ↻ همگام‌سازی پیش‌نویس
+                  </button>
+                )}
+                <button onClick={startEditing} className="rounded-xl bg-[#102a43] px-4 py-2 font-bold text-white shadow-sm hover:bg-[#0b2033]">
+                  ✏️ ویرایش فاکتور
+                </button>
+              </>
             ) : (
               <>
                 <button onClick={saveDraft} className="rounded-xl bg-teal-700 px-4 py-2 font-bold text-white shadow-sm hover:bg-teal-800">
