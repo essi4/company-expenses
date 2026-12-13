@@ -1,11 +1,30 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 const PRODUCTION_URL = "https://company-expenses-essi5.vercel.app";
 
 export default function LoginPage() {
+  useEffect(() => {
+    let active = true;
+
+    try {
+      const supabase = createClient();
+      void supabase.auth.getSession().then(({ data }) => {
+        if (active && data.session) window.location.replace("/");
+      }).catch(() => {
+        // Keep the public login page available if session storage cannot be read.
+      });
+    } catch {
+      // Login form will show the configuration error when submitted.
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
