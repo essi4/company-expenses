@@ -115,7 +115,8 @@ export async function POST(request: Request) {
     const id = requestedId === undefined || requestedId === null || requestedId === ""
       ? crypto.randomUUID()
       : String(requestedId);
-    if (requestedId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    const hasRequestedId = requestedId !== undefined && requestedId !== null && requestedId !== "";
+    if (hasRequestedId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
       return NextResponse.json(
         { success: false, message: "شناسه درخواست نامعتبر است." },
         { status: 400 }
