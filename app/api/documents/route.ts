@@ -126,20 +126,8 @@ export async function POST(request: Request) {
 
     await db
       .prepare(
-        `INSERT INTO documents (id, company_id, type, document_number, issued_at, month_key, status, title, total_amount, total_days, payload_json, created_at, updated_at)
+        `INSERT OR IGNORE INTO documents (id, company_id, type, document_number, issued_at, month_key, status, title, total_amount, total_days, payload_json, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           type = excluded.type,
-           document_number = excluded.document_number,
-           issued_at = excluded.issued_at,
-           month_key = excluded.month_key,
-           status = excluded.status,
-           title = excluded.title,
-           total_amount = excluded.total_amount,
-           total_days = excluded.total_days,
-           payload_json = excluded.payload_json,
-           updated_at = excluded.updated_at
-         WHERE documents.company_id = excluded.company_id`
       )
       .bind(
         id,
